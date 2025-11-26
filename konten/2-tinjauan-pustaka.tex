@@ -1,0 +1,158 @@
+\chapter{TINJAUAN PUSTAKA}
+\label{chap:tinjauanpustaka}
+
+\section{Hasil Penelitian Terdahulu}
+\label{sec:hasilpenelitianterdahulu}
+
+\begin{sloppypar}
+  Pada peneltian yang dilakukan oleh \textcite{Zazuli2024SensorFusion} dengan judul \emph{Sensor Fusion System for Localization of Autonomous Car},
+  penulis bertujuan mendapatkan lokalisasi yang handal pada kendaraan otonom i-CAR dengan menerapkan Extended Kalman Filter (EKF) untuk menggabungkan data wheel odometry, IMU, dan GNSS.
+  Hasil menunjukkan bahwa GNSS memiliki akurasi posisi yang paling baik dengan eror sebesar 0.31 meter pada 10 Hz,
+  sedangkan sistem fusi memberikan eror sebesar 0.41 meter pada 50 Hz yang mana membuatnya lebih dapat diandalkan sebagai referensi kontrol mobil otonom secara \emph{real-time}.
+  Namun, penulis juga menekankan bahwa kinerja sistem fusi masih bergantung pada ketersediaan sinyal GNSS untuk proses koreksi, sehingga akurasi dapat menurun ketika sinyal mengalami gangguan atau terhalang.
+  Penelitian ini menunjukkan pentingnya integrasi sensor untuk meningkatkan akurasi posisi, tetapi fokusnya masih terbatas pada lokalisasi dan belum mencakup persepsi visual maupun pengambilan keputusan arah, sehingga belum memenuhi kebutuhan navigasi otonom secara menyeluruh.
+
+  Terdapat juga penelitian yang membahas mengenai evaluasi performa segmentasi jalan menggunakan metode \emph{DeepLabV3 Plus} pada kendaraan i-CAR yang dilakukan oleh \textcite{Dharma2025PerformanceEvaluation}.
+  Penelitian yang berjudul \emph{Performance Evaluation of DeepLabV3 Plus for Road Segmentation in iCar ITS} ini menunjukkan bahwa DeepLabV3 Plus efektif dalam mendeteksi area jalan di lingkingan perkotaan yang kompleks menggunakan segmentasi semantik.
+  Namun, model ini memiliki kompleksitas komputasi yang tinggi sehingga kurang cocok untuk aplikasi \emph{real-time} pada perangkat tertanam kendaraan otonom.
+  Selain itu, penelitian ini hanya berfokus dalam menguji performa segmentasi visual dan tidak membahas navigasi dan implementasi pada kendaraan otonom secara langsung.
+  Hal ini menunjukkan bahwa meskipun segmentasi visual terbukti efektif sebagai dasar persepsi jalan, penelitian sebelumnya belum mengintegrasikannya dengan sistem navigasi yang dapat membuat keputusan arah secara otomatis.
+
+  Penelitian lainnya adalah penelitian yang dilakukan oleh \textcite{Muhtadin2023DeepReinforcement} dengan judul \emph{Deep Reinforcement Learning Control Strategy at Roundabout for i-CAR Autonomous Car}.
+  Menggunakan simulator CARLA, penelitian ini mengembangkan sistem kontrol pada bundaran menggunakan metode \emph{Reinforcement Learning Deep Q-Network} (DQN) untuk mengendalikan kemudi dan kecepatan i-CAR.
+  Model DQN berhasil mempelajari manuver kendaraan otonom dengan baik di lingkungan bundaran yang kompleks meskipun masih menunjukkan deviasi arah hingga 30° pada beberapa skenario.
+  Keterbatasan utama dari penelitian ini adalah komputasi yang besar dan belum adanya validasi langsung pada kendaraan i-CAR di dunia nyata.
+  Dengan demikian, meskipun pendekatan ini menunjukkan bahwa pengambilan keputusan navigasi dapat dilakukan secara otomatis, metode ini masih kurang ideal untuk implementasi langsung pada kendaraan otonom di lingkungan kampus ITS.
+\end{sloppypar}
+
+\section{Dasar Teori}
+\label{sec:dasarteori}
+\begin{sloppypar}
+  \subsection{Segmentasi Semantik Visual}
+  \label{subsec:segmentasisemantik}
+
+  Segmentasi semantik visual adalah proses pembagian gambar menjadi objek digital yang memungkinkan pemberian informasi spesifik seperti jalan berpasir atau licin.
+  Metode ini memungkinkan pelabelan piksel-piksel pada gambar tidak seperti metode klasifikasi gambar \parencite{Chiodini2021OccupancyGrid}.
+  Segmentasi ini memiliki peran yang penting dalam kendaraan otonom untuk mengenali struktur jalan yang dapat dilewati atau objek halangan seperti kendaraan lain maupun batas jalan seperti yang ditunjukkan pada Gambar \ref{fig:hasilfastscnn}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/hasil_fastscnn.png}
+    \caption{Hasil deteksi menggunakan Fast-SCNN \parencite{poudel2019fastscnnfastsemanticsegmentation}}
+    \label{fig:hasilfastscnn}
+  \end{figure}
+
+  Model segmentasi yang digunakan pada tugas akhir ini adalah Fast-SCNN yaitu arsitektur segmentasi semantik visual yang dirancang untuk pemrosesan \emph{real-time} dan efisien.
+  Arsitektur dari model ini memiliki tiga komponen utama yaitu \emph{Learning to Downsample}, \emph{Global Feature Extractor}, dan \emph{Feature Fusion Module}.
+  Model ini diklaim hanya memiliki 1,11 juta parameter dan dapat berjalan di resolusi 1024x2048 pada 123.5 FPS dengan kartu grafis Nvidia Titan Xp.
+
+  \subsection{Navigasi Titik Acuan Berbasis GPS}
+  \label{subsec:navigasititikacuangps}
+
+  Navigasi titik acuan merupakan jenis navigasi global yang mana kendaraan mengikuti titik-titik koordinat yang sudah ditentukan sebagai jalur perjalanan.
+  Posisi titik acuan mewakiliki posisi kendaraan pada peta global dan berfungsi sebagai referensi arah yang harus diikuti \parencite{Sviatov2023TrajectoryGeneration}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.7\textwidth]{gambar/waypoints.png}
+    \caption{Ilustrasi titik acuan yang menjadi rute kendaraan \parencite{Sviatov2023TrajectoryGeneration}}
+    \label{fig:ilustrasiwaypoints}
+  \end{figure}
+
+  Titik acuan ini digunakan sebagai jalur dasar kendaraan sebelum melewati kinematika.
+  Pembuatan titik acuan ini bisa dilakukan menggunakan bebeberapa metode, salah satunya menggunakan posisi global yang diperoleh dari sistem GPS dengan metode RTK (\emph{Real-Time Kinematic}) untuk mendapatkan akurasi posisi yang tinggi.
+  Titik acuan yang dihasilkan dari pemetaan GPS/RTK ini dapat digunakan sebagai referensi rute global yang stabil karena akurasi posisinya yang tinggi.
+  Meskipun memiliki akurasi yang tinggi, kualitas estimasi posisi GPS dapat menurun ketika terhalang bangunan atau pepohonan yang menyebabkan deviasi posisi atau pergeseran koordinat global \parencite{Aldibaja2024WaypointTransfer}.
+
+
+
+  \subsection{\emph{Bicycle Model}}
+  \label{subsec:bicyclemodel}
+
+  \begin{sloppypar}
+    \emph{Bicycle model} merupakan model kinematika sederhana dari kendaraan beroda empat (\emph{Four Wheeled Ackermann Steering}) yang mengasumsikan dua roda depan digabung menjadi satu roda kemudi dan dua roda belakang digabung menjadi satu roda penggerak seperti yang digambarkan pada Gambar \ref{fig:bicyclemodel} \parencite{Li2024GaussianPSM}.
+
+    \begin{figure}[H]
+      \centering
+      \includegraphics[width=0.6\textwidth]{gambar/bicycle_model.png}
+      \caption{Model kinematika kendaraan \parencite{Li2024GaussianPSM}}
+      \label{fig:bicyclemodel}
+    \end{figure}
+
+    Parameter utama pada \emph{bicycle model} meliputi jarak sumbu roda $L$, kecepatan longitudinal $v$, sudut kemudi roda depan $\Phi$, laju perubahan sudut kemudi $w$, arah kendaraan $\theta$, dan percepatan linear $a$.
+    Persamaan diferensial yang menggambarkan dinamika model ini dituliskan pada di bawah ini:
+
+    \begin{eqnarray}
+      \frac{dx}{dt}      & = & v\cos\theta, \label{eq:bicycle_model_x}             \\
+      \frac{dy}{dt}      & = & v\sin\theta, \label{eq:bicycle_model_y}             \\
+      \frac{d\Phi}{dt}   & = & w, \label{eq:bicycle_model_phi}                        \\
+      \frac{d\theta}{dt} & = & \frac{v\tan\Phi}{L}, \label{eq:bicycle_model_theta} \\
+      \frac{dv}{dt}      & = & a. \label{eq:bicycle_model_velocity}
+    \end{eqnarray}
+
+    Bicycle model digunakan secara luas dalam perencanaan lintasan dan sistem kemudi kendaraan otonom karena kesederhanaannya namun tetap mampu menangkap karakteristik dasar gerak kendaraan. Pada penelitian ini, bicycle model menjadi dasar pemahaman bagi metode pengendalian arah seperti \emph{pure pursuit} yang dibahas pada bagian berikutnya.
+  \end{sloppypar}
+
+  \subsection{\emph{Pure Pursuit}}
+  \label{subsec:purepursuit}
+
+  \begin{sloppypar}
+    \emph{Pure pursuit} adalah algoritma kontrol kemudi berbasis geometri yang menentukan sudut kemudi ($\Phi$ atau $\delta$) dengan melacak sebuah titik \emph{look-ahead} ($L_f$) pada lintasan yang diinginkan.
+    Formula dari \emph{pure pursuit} merupakan turunan langsung dari \emph{bicycle model} yang mengasumsikan kendaraan mengikuti lintasan melengkung menuju titik \emph{look-ahead} ($L_f$) dengan membentuk busur lingkaran seperti yang digambarkan pada Gambar \ref{fig:purepursuit} \parencite{Ahn2021PurePursuit}.
+
+    \begin{figure}[H]
+      \centering
+      \includegraphics[width=0.6\textwidth]{gambar/pure_pursuit.png}
+      \caption{Metode pure pursuit untuk kontrol kemudi \parencite{Ahn2021PurePursuit}}
+      \label{fig:purepursuit}
+    \end{figure}
+
+    Kurvatur lintasan tersebut ($k$) dihitung menggunakan hubungan geometri antara sudut arah kendaraan ($\theta$) dan arah menuju titik \emph{look-ahead}.
+    Kurvatur ($k$) tersebut dirumuskan sebagai berikut:
+
+    \begin{equation}
+      k = \frac{2 \sin\theta}{L_f},
+      \label{eq:pure_pursuit_k}
+    \end{equation}
+
+    Selanjutnya, sudut kemudi ($\Phi$ atau $\delta$) dihitung berdasarkan besar sudut lingkaran kurvatur ($k$) yang dihitung dari roda belakang dan roda depan pada \emph{bicycle model} yang ditunjukkan pada gambar \ref{fig:ackermann} sehingga didapatkan persamaan \ref{eq:pure_pursuit_phi}.
+
+    \begin{figure}[H]
+      \centering
+      \includegraphics[width=0.6\textwidth]{gambar/ackermann.png}
+      \caption{Geometri \emph{bicycle model} \parencite{Ahn2021PurePursuit}}
+      \label{fig:ackermann}
+    \end{figure}
+
+    \begin{equation}
+      \delta = \arctan(kL),
+      \label{eq:pure_pursuit_phi}
+    \end{equation}
+
+    Namun perlu diketahui bahwa kontrol \emph{pure pursuit} bergantung pada nilai \emph{look-ahead}.
+    Nilai \emph{look-ahead} yang kecil dapat menyebabkan respons kemudi yang agresif dan tidak stabil, sedangkan nilai yang besar dapat mengakibatkan respons yang lambat dan kurang akurat dalam mengikuti lintasan seperti yang digambarkan pada Gambar \ref{fig:lookahead}.
+
+    \begin{figure}[H]
+      \centering
+      \includegraphics[width=0.7\textwidth]{gambar/lookahead.png}
+      \caption{Batasan \emph{pure pursuit} \parencite{Ahn2021PurePursuit}}
+      \label{fig:lookahead}
+    \end{figure}
+
+    Dengan menggunakan dua persamaan utama tersebut, algoritma pure pursuit mampu menghasilkan kontrol kemudi yang halus dan stabil.
+    Metode ini banyak digunakan pada kendaraan otonom karena kesederhanaan komputasinya dan konsistensinya dengan model kinematika kendaraan.
+
+    % \subsection{Navigasi Global dan Lokal}
+    % \label{navigasiglobaldanlokal}
+
+    % Navigasi kendaraan otonom memiliki dua lapisan proses perencanaan yaitu navigasi global dan lokal.
+    % Navigasi global bertanggung jawab untuk menentukan rute jangka panjang dari titik awak ke titik tujuan yang berupa titik acuan atau segmen jalan dan tidak peduli akan kondisi lingkungan sekitar. % zz survey
+
+    % Sebaliknya, navigasi lokal menangani keputusan jangka pendek yang bergantung pada kondisi lingkungan yang teramati secara real-time, seperti bentuk jalur, batas jalan, atau keberadaan hambatan. Studi Robotics and Autonomous Systems (2022) menekankan bahwa “\textit{local planning refines the global path into feasible trajectories by incorporating perception uncertainties and dynamic constraints}”. Dengan demikian, navigasi lokal bertugas menerjemahkan rute global menjadi lintasan yang dapat dieksekusi secara aman oleh kendaraan.
+
+    % Interaksi antara navigasi global dan lokal bersifat saling melengkapi. Global planner tidak berubah kecuali terdapat perubahan tujuan, sedangkan local planner terus diperbarui berdasarkan data sensor. Autoware, salah satu kerangka kerja kendaraan otonom paling banyak digunakan, mendefinisikan hubungan ini dengan jelas: “\textit{the global planner outputs a route composed of waypoints, while the local planner generates trajectories updated from perception}”. Local planner dapat melakukan koreksi terhadap lintasan ketika terjadi ketidakpastian estimasi posisi, seperti gangguan GPS atau perubahan struktur jalan. Hal ini sejalan dengan konsep pada MPDM (ICRA 2020) yang menyatakan bahwa “\textit{long-term global goals are realized through short-term reactive policies informed by perception}”.
+
+    % Dalam konteks penelitian ini, navigasi global direpresentasikan oleh waypoint yang telah ditetapkan sebagai rute referensi. Navigasi lokal dijalankan melalui segmentasi visual yang memberikan informasi area jalan yang dapat dilalui untuk mengoreksi posisi kendaraan terhadap jalur. Integrasi kedua lapisan ini memungkinkan kendaraan mengikuti rute global sambil tetap beradaptasi terhadap kondisi lingkungan lokal, sehingga manuver belok dapat dieksekusi secara stabil meskipun kualitas GPS menurun.
+
+  \end{sloppypar}nunjukkan posisi target sementara pada jalur yang akan dilalui kendaraan. Heading GPS dapat disejajarkan dengan arah jalur dari segmentasi visual untuk menentukan apakah kendaraan harus belok kiri, belok kanan, atau lurus. Proses ini melibatkan perhitungan sudut antara vector heading dengan vector jalur hasil segmentasi.
+\end{sloppypar}

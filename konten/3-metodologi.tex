@@ -1,0 +1,420 @@
+\chapter{METODOLOGI}
+\label{chap:desainimplementasi}
+
+\section{Metode yang Digunakan}
+\label{sec:metodeyangdigunakan}
+
+Metode yang digunakan di tugas akhir terbagi menjadi dua komponen utama, yaitu perancangan segmentasi visual untuk memperoleh informasi area jalan yang dapat dilalui, dan perancangan navigasi berbasis waypoint untuk menentukan arah manuver global.
+Kedua informasi tersebut diintegrasikan sehingga kendaraan dapat melakukan manuver belok secara adaptif dan tidak bergantung sepenuhnya pada kualitas GPS.
+
+\subsection{Pengumpulan Data}
+\label{subsec:pengumpulandata}
+
+\begin{sloppypar}
+  Data yang dikumpulkan berupa gambar RGB dari kamera Intel RealSense D455 yang dipasang pada kendaraan otonom Cherry Omoda E5.
+  Data tersebut diambil dalam bentuk video pada berbagai kondisi pencahayaan dan struktur jalan di lingkungan kampus ITS yang bervariasi namun masih sesuai dengan batasan masalah yang telah ditetapkan.
+  Pengambilan data beragam ini bertujuan agar model segmentasi yang dilatih dapat digunakan pada kondisi dunia nyata dan tidak terjadi \emph{overfitting} pada kondisi tertentu saja.
+  Data video ini kemudian akan diekstraksi menjadi gambar-gambar individual yang akan digunakan pada tahap pelabelan data.
+  Gambar \ref{fig:diagrampengambilandata} menunjukkan diagram proses pengambilan data.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{gambar/diagram-pengambilan-data.jpg}
+    \caption{Diagram proses pengambilan data}
+    \label{fig:diagrampengambilandata}
+  \end{figure}
+\end{sloppypar}
+
+\subsection{Pelabelan Data}
+\label{subsec:pelabelandata}
+
+\begin{sloppypar}
+  Pelabelan data dilakukan pada hasil ekstraksi gambar dari data video menggunakan perangkat lunak LabelMe.
+  Setiap gambar diberi label pada area jalan menggunakan poligon sehingga menghasilkan data gambar dan file dengan format JSON yang berisi informasi koordinat poligon pada setiap gambar.
+  Proses pelabelan ini dilakukan secara manual untuk memastikan akurasi label pada setiap gambar seperti yang ditunjukkan pada Gambar \ref{fig:labelme}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/labelme.png}
+    \caption{Proses pelabelan data menggunakan perangkat lunak LabelMe}
+    \label{fig:labelme}
+  \end{figure}
+
+  Untuk menjadikannya sebagai dataset segmentasi visual, file JSON hasil pelabelan diubah menjadi format \emph{mask} biner di mana pixel yang termasuk area jalan diberi nilai lebih dari 0 dan pixel lainnya diberi nilai 0 (hitam) seperti yang ditunjukkan pada Gambar \ref{fig:mask}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/mask_labelme.png}
+    \caption{Contoh hasil mask biner dari proses pelabelan data}
+    \label{fig:mask}
+  \end{figure}
+
+  Dengan data gambar dan \emph{mask} biner yang bersesuaian, dataset segmentasi visual siap untuk digunakan pada tahap pelatihan model.
+  Sehingga secara garis besar, proses pelabelan data dapat ditunjukkan seperti pada Gambar \ref{fig:diagrampelabelandata}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\textwidth]{gambar/diagram-labelling.jpg}
+    \caption{Diagram proses pelabelan data}
+    \label{fig:diagrampelabelandata}
+  \end{figure}
+\end{sloppypar}
+
+\subsection{Pembuatan Model Segmentasi}
+\label{subsec:pembuatanmodelsegmentasi}
+
+\begin{sloppypar}
+  Model yang digunakan untuk segmentasi visual ini adalah Fast-SCNN.
+  Pemilihan model ini karena model ini dirancang untuk kebutuhan segmentasi semantik secara langsung pada perangkat dengan sumber daya terbatas tanpa mengorbankan kualitas prediksi secara signifikan.
+  Arsitektur dari Fast-SCNN itu sendiri terdiri dari 4 modul utama,  yaitu \emph{Learning to Downsample}, \emph{Global Feature Extractor}, \emph{Feature Fusion}, dan \emph{Classifier} \parencite{poudel2019fastscnnfastsemanticsegmentation}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/fast_scnn_architecture.png}
+    \caption{Arsitektur Fast-SCNN \parencite{poudel2019fastscnnfastsemanticsegmentation}}
+    \label{fig:arsitekturfastscnn}
+  \end{figure}
+
+  \subsubsection{Proses \emph{Learning to Downsample}.}
+  Modul ini menurunkan resolusi citra masukan secara bertahap hingga \(\frac{1}{8}\) dengan \emph{Conv2D} dan \emph{DSConv} sekaligus mengekstraksi fitur tingkat rendah yang nanti akan digunakan pada proses \emph{feature fusion module}.
+
+  \subsubsection{Proses \emph{Global Feature Extractor}.}
+  Modul ini mengekstraksi fitur tingkat tinggi dengan blok \emph{bottleneck} MobileNet-V2 yang efisien secara komputasi dan \emph{Pyramid Pooling Module} untuk memahami konteks dengan metode \emph{pooling} pada berbagai skala.
+
+  \subsubsection{Proses \emph{Feature Fusion Module}.}
+  Modul ini menggabungkan fitur tingkat rendah dari modul \emph{Learning to Downsample} dan fitur tingkat tinggi dari modul \emph{Global Feature Extractor}.
+  Sebelumnya fitur tingkat tinggi disamakan ukurannya dengan fitur tingkat rendah melalui proses \emph{upsampling} dan dilakukan \emph{Conv2D} sebelum dijumlahkan.
+
+  \subsubsection{Proses \emph{Classifier}.}
+  Modul ini menghasilkan peta segmentasi akhir berdasarkan fitur hasil penggabungan.
+  Modul ini terdiri dari beberapa lapisan konvolusi dan operasi \emph{upsampling} untuk mengembalikan resolusi citra sehingga model dapat memprediksi kelas setiap piksel.
+\end{sloppypar}
+
+\subsection{Ekstraksi data GPS}
+\label{subsec:ekstraksidatagps}
+
+\begin{sloppypar}
+  Ekstraksi data GPS pada penelitian ini bertujuan menyusun peta jalan digital yang akan digunakan sebagai acuan navigasi kendaraan.
+  Proses ini mencakup pembuatan jalur dasar dari Google My Maps, konversi jalur menjadi waypoint, serta perancangan mekanisme pemetaan data GPS aktual ke segmen jalan tersebut.
+  Tahapan proses dijelaskan sebagai berikut.
+
+  \subsubsection{Proses pembuatan peta}
+  Tahap pertama dilakukan dengan membuat penanda pada Google My Maps untuk menandai titik-titik penting seperti persimpangan dan titik perubahan arah.
+  Setiap pasangan tanda digunakan sebagai titik awal dan titik tujuan untuk menghasilkan jalur melalui fitur \emph{Driving Directions}.
+  Dengan cara ini diperoleh beberapa segmen jalur yang mewakili ruas-ruas jalan di lingkungan Kampus ITS.
+  Contohnya ditunjukkan pada Gambar~\ref{fig:googlemymaps} dan Gambar~\ref{fig:googlesegment}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\textwidth]{gambar/google_my_maps.png}
+    \caption{Penanda jalur pada Google My Maps}
+    \label{fig:googlemymaps}
+  \end{figure}
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\textwidth]{gambar/google_segment.png}
+    \caption{Segmen jalur pada Google My Maps}
+    \label{fig:googlesegment}
+  \end{figure}
+
+  \subsubsection{Proses konversi jalur menjadi waypoint.}
+  Setiap segmen jalur diekspor dalam format KML, kemudian dikonversi menjadi GeoJSON agar lebih mudah diproses.
+  GeoJSON divisualisasikan untuk memverifikasi bentuk jalur dan memastikan bahwa seluruh segmen telah diekstraksi dengan benar, seperti terlihat pada Gambar~\ref{fig:plottinggeojson}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{gambar/geojson.png}
+    \caption{Plotting data GeoJSON segmen jalan}
+    \label{fig:plottinggeojson}
+  \end{figure}
+
+  Bentuk jalur pada GeoJSON berupa \emph{polyline} yang terdiri dari serangkaian titik koordinat lintang dan bujur.
+  Kemudian, setiap \emph{polyline} diolah untuk membentuk waypoint yang berjarak seragam menggunakan proses \emph{voxelization}.
+  Waypoint ini sudah diurutkan berdasarkan indeks dari titik awal hingga titik akhir setiap segmen jalan.
+  Struktur ini bertujuan agar kendaraan dapat mengikuti waypoint secara berurutan pada setiap segmen jalan dan dapat berpindah ke segmen berikutnya sesuai dengan arah jalan.
+  Hal ini dapat terjadi karena logika pemilihan segmen jalan berikutnya akan memilih segmen yang memiliki indeks awal sebagai titik masuk.
+
+  Bentuk jalur pada GeoJSON berupa \emph{polyline} yang terdiri atas serangkaian titik koordinat lintang dan bujur.
+  Setiap \emph{polyline} kemudian diolah menjadi waypoint dengan jarak antar titik yang seragam melalui proses \emph{voxelization}.
+  Waypoint yang dihasilkan telah diurutkan berdasarkan indeks, mulai dari titik awal hingga titik akhir setiap segmen jalan.
+
+  Struktur waypoint berurutan ini memungkinkan kendaraan mengikuti jalur secara konsisten pada setiap segmen jalan.
+  Selain itu, mekanisme pemilihan segmen berikutnya dilakukan dengan memilih waypoint yang merupakan indeks awal dari suatu segmen, sehingga kendaraan dapat berpindah antar segmen dengan arah yang sesuai dan tidak melawan arah arus jalan raya.
+\end{sloppypar}
+
+\subsection{Integrasi Segmentasi dan GPS}
+\label{subsec:integrasisegmentasigps}
+
+\begin{sloppypar}
+  Integrasi segmentasi visual dan GPS dirancang agar kendaraan dapat menentukan arah gerak berdasarkan hasil segmentasi jalan dan posisi waypoint pada peta digital.
+  Proses ini mencakup pemetaan posisi GPS aktual ke waypoint terdekat, pemilihan segmen navigasi yang sesuai, serta proyeksi waypoint ke gambar kamera untuk memastikan arah yang dipilih konsisten dengan struktur jalan yang terdeteksi oleh model segmentasi.
+
+  \subsubsection{Proses pemetaan GPS aktual ke waypoint.}
+  Proses dimulai dari pembacaan posisi GPS aktual sebagai acuan utama penentuan lokasi kendaraan.
+  Berdasarkan posisi tersebut, sistem melakukan pencarian waypoint terdekat untuk menentukan segmen aktif yang harus diikuti.
+
+  Setelah waypoint awal dari segmen aktif ditentukan, kendaraan akan mengikuti waypoint secara berurutan sesuai urutan yang terdapat dalam segmen jalan tersebut.
+  Selama proses navigasi, sistem terus memeriksa apakah waypoint dalam segmen tersebut telah habis.
+  Jika waypoint belum habis, kendaraan tetap melanjutkan pergerakan menuju waypoint berikutnya dalam segmen yang sama.
+
+  Namun, apabila seluruh waypoint dalam segmen telah selesai dilalui, sistem akan melakukan pencarian kandidat waypoint baru dalam radius tertentu yang berfungsi sebagai acuan untuk berpindah ke segmen berikutnya.
+  Waypoint yang terpilih kemudian digunakan untuk menentukan segmen baru yang harus diikuti.
+  Setelah segmen baru ditetapkan, proses navigasi kembali berlanjut dengan mengikuti waypoint secara berurutan pada segmen tersebut, dan alur ini berulang hingga tujuan tercapai.
+
+  Secara garis besar, proses pemetaan GPS aktual ke waypoint dapat digambarkan seperti pada Gambar~\ref{fig:flowchartgpsmapping}.
+
+  \begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{gambar/diagram-gps.jpg}
+    \caption{Diagram proses perancangan proses pemetaan GPS aktual ke waypoint}
+    \label{fig:flowchartgpsmapping}
+  \end{figure}
+
+  \subsubsection{Proses transformasi waypoint ke bidang kamera.}
+  Waypoint yang berada pada radius tertentu dari kendaraan akan dikonversi dari koordinat GPS (latitude-longitude) ke sistem koordinat lokal menggunakan proyeksi \emph{Universal Transverse Mercator} (UTM), kemudian ditransformasikan dari \textit{map frame} ke \textit{camera frame}.
+  Transformasi ini membuat waypoint dapat divisualisasikan langsung pada citra kamera atau dibuat menjadi masker biner.
+
+  \subsubsection{Proses pemilihan jalur menggunakan segmentasi visual.}
+  Hasil segmentasi Fast-SCNN berupa masker biner jalan akan dilakukan operasi \emph{bitwise AND} dengan masker waypoint yang sudah ditransformasikan ke bidang kamera.
+  Dari hasil operasi ini akan diperoleh daerah yang bisa dilalui kendaraan berdasarkan segmentasi jalan dan posisi waypoint.
+\end{sloppypar}
+
+
+\section{Bahan dan Peralatan yang Digunakan}
+\label{sec:bahanperalatan}
+
+\subsection{Intel RealSense D455}
+\label{subsec:realsensed455}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.35\textwidth]{gambar/realsense.jpg}
+  \caption{Intel RealSense D455}
+  \label{fig:realsensed455}
+\end{figure}
+
+Intel RealSense D455 merupakan kamera RGB-D yang akan digunakan pada pengambilan data sensor visual pada tugas akhir ini. Kamera ini, memiliki sensor gambar \emph{global shutter} sehingga mampu menangkap gambar objek bergerak lebih baik daripada kamera \emph{rolling shutter} karena tidak terjadi distorsi pada gambar.
+Selain itu, kamera ini juga dilengkapi dengan sistem \emph{stereo vision} untuk menghasilkan data jarak kedalaman pixel.
+Kamera ini juga memiliki kapabilitas hingga 90 frame per detik (\emph{fps}) sehingga cocok untuk aplikasi \emph{real-time} seperti pada kendaraan otonom.
+
+\subsection{Komputer BRAV-7720}
+\label{subsec:komputerbrav7720}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.35\textwidth]{gambar/brav7720.jpg}
+  \caption{Komputer BRAV-7720}
+  \label{fig:komputerbrav7720}
+\end{figure}
+
+Komputer yang akan digunakan pada tugas akhir ini adalah BRAV-7720 yang diproduksi oleh JHCTech yang berupa komputer industrial tanpa kipas.
+Desain tanpa kipasnya memungkinkan komputer untuk bekerja pada kondisi lingkungan yang keras dengan getaran yang tinggi seperti pada kendaraan yang bergerak seperti pada tugas akhir ini.
+Komputer ini menggunakan prosesor Intel Core i7 generasi ke-12 dilengkapi dengan kartu grafis NVIDIA RTX 4060 115W dengan VRAM 8GB sehingga mampu menjalankan komputasi berat pada \emph{deep learning} secara \emph{real-time}.
+
+\subsection{Ecoflow River 2 Pro}
+\label{subsec:ecoflowriver2pro}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.35\textwidth]{gambar/ecoflow-river-2-pro.jpg}
+  \caption{Ecoflow River 2 Pro}
+  \label{fig:ecoflowriver2pro}
+\end{figure}
+
+EcoFlow River 2 Pro merupakan suplai daya yang ideal untuk tugas akhir ini yang membutuhkan sumber portabel dan kapasitas besar untuk mensuplai daya komputer dan sensor selama pengujian di lapangan.
+EcoFlow River 2 Pro memiliki kapasitas baterai 768 Wh dengan output data maksimum 1600W yang memiliki berbagai \emph{port} keluaran seperti AC, DC, dan USB.
+Banyaknya \emph{port} ini membuat EcoFlow River 2 Pro mampu mensuplai daya dengan stabil untuk berbagai perangkat elektronik yang digunakan pada tugas akhir ini.
+
+
+\subsection{Cherry Omoda E5}
+\label{subsec:cherryomodae5}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.35\textwidth]{gambar/omoda.png}
+  \caption{Cherry Omoda E5}
+  \label{fig:cherryomodae5}
+\end{figure}
+
+Cherry Omoda E5 merupakan kendaraan listrik yang diproduksi oleh pabrikan otomotif asal Tiongkok bernama Cherry.
+Kendaraan ini memiliki sistem penggerak roda depan (\emph{front-wheel drive}) dengan motor listrik bertenaga 204 HP dan torsi puncak 310 Nm.
+Kendaraan ini juga dilengkapi dengan \emph{Advanced Driver Assistance System} (ADAS) yang berkomunikasi ke sistem kontroller internal mobil menggunakan komunikasi CAN FD (\emph{Controller Area Network Flexible Data-Rate}) yang memungkinkan kendaraan untuk mengatur kecepatan dan kontrol kemudi sehingga bisa digunakan sebagai platform riset kendaraan otonom pada tugas akhir ini.
+
+
+\subsection{MKS CANable Pro}
+\label{subsec:mkscanablepro}
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.35\textwidth]{gambar/mks-canable-pro.jpg}
+  \caption{MKS CANable Pro}
+  \label{fig:mkscanablepro}
+\end{figure}
+
+MKS CANable Pro adalah modul yang dapat mengubah data dari jaringan komunikasi Controller Area Network (CAN) menjadi format yang dapat dibaca oleh komputer melalui koneksi USB begitu juga sebaliknya.
+Modul ini mendukung komunikasi CAN FD yaitu jenis komunikasi CAN dengan kecepatan transmisi data yang fleksibel (\emph{flexible data rate}) dan mampu mengirim data hingga 64 bytes per frame tidak seperti CAN standar yang hanya mampu mengirim hingga 8 bytes per frame.
+Jenis komunikasi ini digunakan pada kendaraan Cherry Omoda E5 sehingga dapat digunakan untuk membaca dan mengirim data ke jaringan CAN kendaraan yang digunakan pada tugas akhir ini.
+
+\subsection{Ublox ZED-F9P GNSS}
+\label{subsec:ubloxzedf9pgnss}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.35\textwidth]{gambar/ublox.png}
+  \caption{U-blox ZED-F9P GNSS}
+  \label{fig:ubloxzedf9pgnss}
+\end{figure}
+
+U-blox ZED-F9P adalah modul GNSS presisi tinggi yang mampu menerima sinyal multiband dari berbagai konstelasi satelit dan mendukung teknologi RTK untuk mencapai akurasi posisi hingga tingkat sentimeter.
+Modul ini menyediakan keluaran data posisi, kecepatan, dan waktu secara real-time melalui antarmuka seperti UART, USB, SPI, dan I²C, sehingga cocok digunakan sebagai sumber data navigasi berakurasi tinggi pada tugas akhir ini.
+
+\section{Urutan Pelaksanaan Penelitian}
+\label{sec:urutanpelaksanaan}
+
+\subsection{Studi Literatur}
+\label{subsec:studiliteratur}
+\begin{sloppypar}
+  Tahap pertama pada tugas akhir ini adalah studi literatur yang mengumpulkan dan mempelajari penelitian terdahulu yang berkaitan dengan segmentasi visual, manuver kendaraan otonom, dan integrasi data sensor.
+  Tujuan dari studi literatur ini adalah memahami perkembangan teknologi yang sudah ada dan identifikasi metode yang relevan sehingga dapat menjadi dasar pada tugas akhir ini.
+\end{sloppypar}
+
+\subsection{Pengumpulan Data}
+\label{pengumpulandata}
+\begin{sloppypar}
+  Pengumpulan data dilakukan untuk memperoleh seluruh informasi yang dibutuhkan dalam pengembangan sistem navigasi. Data yang dikumpulkan meliputi:
+  \begin{enumerate}
+    \item Data segmen jalan dalam bentuk GeoJSON yang diperoleh dari jalur yang dibuat menggunakan Google My Maps dan diekspor dalam format KML.
+    \item Data visual yang berupa rekaman kamera depan kendaraan yang digunakan untuk pelabelan dan pelatihan model segmentasi.
+    \item Data sensor navigasi seperti GPS, IMU, dan odometri untuk menentukan posisi dan orientasi kendaraan selama pengujian.
+  \end{enumerate}
+\end{sloppypar}
+
+\subsection{Pengolahan Data}
+\label{pengolahandata}
+\begin{sloppypar}
+  Tahap pengolahan data dilakukan untuk menyiapkan seluruh informasi yang dibutuhkan pada proses implementasi sistem navigasi. Proses yang dilakukan meliputi:
+  \begin{enumerate}
+    \item Konversi segmen jalan menjadi titik acuan.
+          File segmen jalan yang sudah dalam bentuk GeoJSON kemudian dikonversi menjadi titik acuan yang sudah urut berdasarkan titik awal hingga titik akhir.
+
+    \item Pelabelan dataset segmentasi visual.
+          Citra hasil rekaman kamera diberi label area jalan dan bukan jalan untuk membentuk dataset segmentasi yang digunakan dalam proses pelatihan model Fast-SCNN.
+
+    \item Ekstraksi informasi jalur dari segmentasi.
+          Hasil segmentasi diproses untuk memperoleh garis tengah lajur yang akan digunakan sebagai koreksi lokal terhadap navigasi berbasis waypoint.
+
+    \item Sinkronisasi data sensor.
+          Data dari GPS, IMU, odometri, dan kamera diselaraskan berdasarkan penanda waktu untuk memastikan setiap iterasi navigasi menggunakan data yang konsisten pada satu waktu.
+  \end{enumerate}
+\end{sloppypar}
+
+\subsection{Perancangan Sistem}
+\label{perancangansistem}
+\begin{sloppypar}
+  Perancangan sistem navigasi dilakukan dengan menggabungkan informasi global dari waypoint dan koreksi lokal dari segmentasi visual.
+  Tahapan perancangan meliputi:
+  \begin{enumerate}
+    \item Navigasi global berbasis waypoint yang digunakan sebagai acuan arah belok dan dasar perhitungan arah kendaraan.
+    \item Navigasi lokal berbasis segmentasi visual yang menghasilkan peta area jalan dan garis tengah jalur sebagai koreksi lokal.
+    \item Perancangan pengiriman perintah kemudi dan pedal gas melalui CAN FD untuk mengeksekusi kontrol kendaraan secara langsung.
+  \end{enumerate}
+\end{sloppypar}
+
+\subsection{Implementasi Sistem}
+\begin{sloppypar}
+  Tahap implementasi dilakukan pada kendaraan listrik Cherry Omoda E5 melalui langkah:
+  \begin{enumerate}
+    \item Integrasi kamera, komputer, modul CANable Pro, GPS, dan IMU.
+    \item Implementasi perangkat lunak yang meliputi pemilihan titik acuan, \emph{pure pursuit}, segmentasi visual, dan penggabungan kendali kemudi.
+    \item Pengujian awal di area aman untuk memastikan seluruh komponen berjalan dengan baik.
+  \end{enumerate}
+\end{sloppypar}
+
+\subsection{Pengujian Sistem}
+\label{subsec:pengujiansistem}
+\begin{sloppypar}
+  Pengujian dilakukan untuk menjawab dua tujuan utama penelitian, yaitu menilai apakah integrasi segmentasi visual dan waypoint mampu menghasilkan manuver belok yang adaptif, dan mengevaluasi sejauh mana integrasi persepsi visual dapat mengurangi ketergantungan navigasi terhadap GPS.
+
+  Untuk menjawab tujuan pertama, pengujian difokuskan pada kualitas eksekusi manuver belok.
+  Pengujian ini meliputi keberhasilan pemilihan arah belok berdasarkan waypoint, akurasi arah kendaraan saat memasuki dan menyelesaikan belokan, serta eror lateral kendaraan terhadap jalur yang dapat dilalui.
+  Selain itu, dilakukan evaluasi perbandingan antara metode yang menggunakan titik acuan saja dan metode terintegrasi untuk mengukur pengaruh koreksi visual terhadap stabilitas manuver.
+
+  Untuk menjawab tujuan kedua, pengujian dilakukan pada kondisi kualitas GPS yang terganggu, bisa mencakup skenario gangguan GPS akibat bising atau mematikan GPS sementara.
+  Evaluasi mencakup ketahanan sistem dalam mempertahankan arah belok dan tingkat pergeseran posisi selama gangguan GPS.
+  Pada tahap ini, segmentasi visual berperan sebagai koreksi lokal untuk menjaga arah kendaraan saat estimasi GPS mengalami deviasi.
+\end{sloppypar}
+
+\subsection{Penyusunan Laporan}
+\label{subsec:penyusunanlaporan}
+\begin{sloppypar}
+  Tahap terakhir adalah penyusunan laporan tugas akhir yang ditulis sesuai dengan pedoman akademik dan sesuai dengan kaidah Bahasa Indonesia yang baku.
+  Laporan ini mencakup seluruh proses penelitian mulai dari latar belakang, tinjauan pustaka, metodologi, pengambilan data, hasil dan pembahasan, kesimpulan dan saran, hingga daftar pustaka dan lampiran dari penelitian ini.
+\end{sloppypar}
+
+\begin{longtable}{|l|*{16}{c|}}
+  \caption{Rencana jadwal kegiatan penelitian}                                                                                                     \\
+  \hline
+
+  \multirow{2}{*}{\textbf{Kegiatan}} & \multicolumn{16}{c|}{\textbf{Pekan ke-}}                                                                    \\
+  \cline{2-17}
+                                     & 1                                        & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 & 13 & 14 & 15 & 16 \\
+  \hline
+
+  Studi literatur                    &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+                                     &                                          &   &   &   &   &   &   &   &   &    &    &                        \\
+  \hline
+
+  Pengumpulan Data                   &
+                                     &                                          &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+                                     &                                          &   &   &   &                                                      \\
+  \hline
+
+  Pengolahan Data                    &
+                                     &                                          &   &   &   &   &   &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+                                     &                                          &   &                                                              \\
+  \hline
+
+  Perancangan Sistem                 &
+                                     &                                          &   &   &   &   &   &   &   &   &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+                                     &                                                                                                             \\
+  \hline
+
+  Implementasi Sistem                &
+                                     &                                          &   &   &   &   &   &   &   &   &    &    &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}                                                                                                                            \\
+  \hline
+
+  Pengujian Sistem                   &
+                                     &                                          &   &   &   &   &   &   &   &   &    &    &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}                                                                                                                            \\
+  \hline
+
+  Penyusunan Laporan                 &
+                                     &                                          &   &   &   &   &   &   &   &   &    &    &    &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}              &
+  \cellcolor{gantgreen}                                                                                                                            \\
+  \hline
+\end{longtable}
